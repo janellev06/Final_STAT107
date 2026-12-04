@@ -1,0 +1,112 @@
+---
+title: "21_Modeling"
+output:
+  pdf_document: default
+  html_document: default
+date: "2026-12-01"
+---
+
+```{r setup, message=FALSE}
+source("00_requirements.R")
+source("01_funct_DataCleaning.R")
+load("12_DataSaving.RData")
+```
+
+## The question
+**Can a quarterback's statistics tell us who wins the MVP?**
+
+Our data has `r nrow(qb)` rows. Each row is one quarterback in one season. Only `r sum(qb$mvp_flag)` of those rows are MVP winners (one per season). The rest are other quarterbacks who got MVP votes that year.
+
+We use **logistic regression**. It is a model that uses stats to estimate the chance that something happens (here, that a quarterback wins the MVP).
+
+**What are the `_z` variables?** A z-score says how a quarterback compares with the other quarterbacks in the *same season*. A z-score of 0 means average for that season, +1 means one standard deviation above average, and -1 means one standard deviation below. For example, `win_pct_z` is team win percentage as a z-score.
+
+## Part 1: Which stats are linked to winning the MVP?
+Here we fit the model on all the data. The results are **odds ratios**:
+
+- An odds ratio **above 1** means a higher stat goes with a higher chance of being MVP.
+- An odds ratio **below 1** means a higher stat goes with a lower chance.
+- An odds ratio **near 1** means the stat makes little difference.
+- Each odds ratio is "per 1 standard deviation above that season's average".
+- `lo` and `hi` are a 95% confidence interval. If it includes 1, we cannot be sure the stat matters.
+- `p` is the p-value. A small p (for example below 0.05) means the link is unlikely to be just chance.
+
+We fit three models:
+
+- `g1`: win percentage only
+- `g2`: win percentage and the touchdown-to-interception ratio
+- `g3`: passing yards, passing touchdowns, interceptions and rushing yards per game
+```{r logit}
+g1 <- glm(mvp_flag ~ win_pct_z, data = qb, family = binomial)
+g2 <- glm(mvp_flag ~ win_pct_z + td_int_ratio_z, data = qb, family = binomial)
+g3 <- glm(mvp_flag ~ pass_yds_pg_z + pass_td_pg_z + pass_int_pg_z + rush_yds_pg_z,
+          data = qb, family = binomial)
+or1 <- or_table(g1); or2 <- or_table(g2); or3 <- or_table(g3)
+knitr::kable(or2, digits = 3, caption = "Odds ratios: win percentage + TD/INT ratio")
+knitr::kable(or3, digits = 3, caption = "Odds ratios: volume statistics only")
+```
+
+## Part 2: Can the model predict the MVP in new seasons?
+A model can look good on the data it learned from. The real test is whether it works on seasons it has never seen. So we split the seasons in two:
+
+- **Training seasons: 2001 to 2015.** The model learns from these.
+- **Test seasons: 2016 to 2025.** We hide the MVP and see if the model can find him.
+
+In each test season, the model gives every quarterback a predicted chance of being MVP. We rank the quarterbacks by that chance and record where the real MVP landed (1 means the model's top pick was the real MVP).
+
+We compare the models with two simple guesses:
+
+- **Random guess:** in a season with $n_s$ quarterbacks, the chance of being right is $1/n_s$.
+- **Best record:** pick the quarterback whose team won the most games.
+
+In the results table:
+
+- `top1` is the share of test seasons where the model's first pick was the real MVP. Higher is better.
+- `top3` is the share where the real MVP was in the model's top three. Higher is better.
+- `mean_rank` is the average position given to the real MVP. Lower is better, and 1 is perfect.
+
+There are only `r n_distinct(qb$season[qb$season >= 2016])` test seasons, so each season counts for a lot. Treat the numbers as rough.
+```{r cv}
+train <- qb |> filter(season <= 2015)
+test  <- qb |> filter(season >= 2016)
+
+# Fit each model on the training seasons only
+t1 <- glm(mvp_flag ~ win_pct_z, data = train, family = binomial)
+t2 <- glm(mvp_flag ~ win_pct_z + td_int_ratio_z, data = train, family = binomial)
+t3 <- glm(mvp_flag ~ pass_yds_pg_z + pass_td_pg_z + pass_int_pg_z + rush_yds_pg_z,
+          data = train, family = binomial)
+
+# Rank the quarterbacks in each test season by predicted chance of being MVP
+cv1 <- rank_mvp(test, predict(t1, newdata = test, type = "response"))
+cv2 <- rank_mvp(test, predict(t2, newdata = test, type = "response"))
+cv3 <- rank_mvp(test, predict(t3, newdata = test, type = "response"))
+
+# Baseline: pick the QB with the best win percentage (ties share the rank)
+cv_base <- rank_mvp(test, test$win_pct)
+
+cv_tab <- rbind(
+  summarize_picks(cv1, "win pct only"),
+  summarize_picks(cv2, "win pct + TD/INT"),
+  summarize_picks(cv3, "volume stats (yds, TD, INT, rush)"),
+  summarize_picks(cv_base, "baseline: best win pct"),
+  data.frame(model = "random guess",
+             top1 = mean(1 / cv1$n_candidates),
+             top3 = mean(pmin(3, cv1$n_candidates) / cv1$n_candidates),
+             mean_rank = mean((cv1$n_candidates + 1) / 2)))
+knitr::kable(cv_tab, digits = 3,
+             caption = "Performance on the test seasons (2016-2025): where did the model rank the true MVP?")
+
+# Rank given to the real MVP in each test season (one column per season)
+cv_detail <- rbind(cbind(model = "win pct only", cv1),
+                   cbind(model = "win pct + TD/INT", cv2),
+                   cbind(model = "volume stats", cv3))
+knitr::kable(tidyr::pivot_wider(cv_detail[, c("model", "season", "rank_of_mvp")],
+                                names_from = season, values_from = rank_of_mvp))
+```
+
+## Part 3: Save the results
+This step saves each test-season quarterback's predicted chance of being MVP (from model `t2`) for the plots and the report. Nothing new is tested here.
+```{r save}
+test$prob <- predict(t2, newdata = test, type = "response")
+save(qb, all_mvps, or1, or2, or3, cv_tab, cv_detail, test, file = "22_ModelResults.RData")
+```

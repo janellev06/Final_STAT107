@@ -1,266 +1,147 @@
 ---
-title: "MVP Data Visulaization"
+title: "MVP Data Visualization"
 author: "Janelle Valadez, German Gonzalez, and Marcus Poon"
 output:
   pdf_document: default
   html_document: default
 ---
-```{r setup, message=FALSE}
+
+```{r setup, message=FALSE, warning=FALSE}
 source("00_requirements.R")
-load("12_DataSaving.RData")
-
+load("22_ModelResults.RData")
+knitr::opts_chunk$set(fig.width = 7.5, fig.height = 5, warning = FALSE, message = FALSE)
+theme_set(theme_minimal(base_size = 12))
+mvp_cols <- c("Other QB" = "grey60", "MVP" = "#D55E00")
 ```
 
-```{r}
-nfl_data <- read.csv("candidates_21-25.csv")
-index_21 <- (nfl_data$season == 2021)
-index_22 <- (nfl_data$season == 2022)
-index_23 <- (nfl_data$season == 2023)
-index_24 <- (nfl_data$season == 2024)
-index_25 <- (nfl_data$season == 2025)
-data_2021 <- nfl_data[index_21, ]
-data_2022 <- nfl_data[index_22, ]
-data_2023 <- nfl_data[index_23, ]
-data_2024 <- nfl_data[index_24, ]
-data_2025 <- nfl_data[index_25, ]
+## 1. Every statistic, every season: where does the MVP sit?
+Each panel is one statistic. Dots are the quarterbacks who received MVP votes in a season; the
+MVP is in orange. (Only seasons with at least one other vote-getter are included.)
+```{r by-season, fig.height = 8}
+stat_labels <- c(pass_yds = "Passing yards", pass_td = "Passing TDs",
+                 pass_int = "Interceptions (lower is better)", rush_yds = "Rushing yards",
+                 win_pct = "Team win percentage", td_int_ratio = "TD-to-INT ratio")
+
+qb_long <- qb |>
+  select(season, player_name, mvp, all_of(names(stat_labels))) |>
+  pivot_longer(all_of(names(stat_labels)), names_to = "stat", values_to = "value") |>
+  mutate(stat = factor(stat, levels = names(stat_labels), labels = stat_labels))
+
+ggplot(qb_long, aes(factor(season), value)) +
+  geom_point(data = filter(qb_long, mvp == "Other QB"), color = "grey50", size = 2, alpha = 0.7) +
+  geom_point(data = filter(qb_long, mvp == "MVP"), color = mvp_cols["MVP"], size = 3.2) +
+  facet_wrap(~stat, scales = "free_y", ncol = 2) +
+  labs(x = "Season", y = NULL,
+       title = "The MVP (orange) vs. the other vote-getters, season by season",
+       subtitle = "Gray = other quarterbacks who received MVP votes that season") +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, size = 8))
 ```
 
-##Passing Yards per Season
-The following graphs show the passing yards of the quarterbacks who were candidates for MVP of that specific season.
-```{r}
-mvp_color <- ifelse(data_2021$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2021$mvp == 1, 19, 1)
-plot(1:nrow(data_2021), data_2021$pass_yds,  xlab = "Player Candidate", ylab = "Passing Yards", main = "Passing Yards for 2021", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2021$pass_yds[data_2021$mvp == 1], col = "red", lwd = 2)
+## 2. Standardized comparison: MVP vs. the rest of his own season
+Each statistic is converted to a within-season z-score, so 0 is the season's average candidate
+and +1 is one standard deviation better. For interceptions, the sign is flipped so that
+higher is always better.
+```{r zscores}
+z_labels <- c(win_pct_z = "Team win %", td_int_ratio_z = "TD/INT ratio",
+              pass_td_pg_z = "Pass TD / game", pass_yds_pg_z = "Pass yds / game",
+              rush_yds_pg_z = "Rush yds / game", pass_int_pg_z = "Interceptions / game (flipped)")
+
+z_long <- qb |>
+  mutate(pass_int_pg_z = -pass_int_pg_z) |>
+  select(season, player_name, mvp, all_of(names(z_labels))) |>
+  pivot_longer(all_of(names(z_labels)), names_to = "stat", values_to = "z") |>
+  mutate(stat = factor(stat, levels = names(z_labels), labels = z_labels))
+
+z_mean <- z_long |> group_by(stat, mvp) |> summarise(z = mean(z), .groups = "drop")
+
+ggplot(z_mean, aes(z, stat, color = mvp)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
+  geom_point(size = 4) +
+  scale_color_manual(values = mvp_cols, name = NULL) +
+  labs(x = "Average within-season z-score (higher = better)", y = NULL,
+       title = "How the MVP compares with the other vote-getters, statistic by statistic",
+       subtitle = paste("Average of the", sum(qb$mvp_flag), "MVPs vs. the average of the",
+                        sum(1 - qb$mvp_flag), "other vote-getters"))
 ```
-Based on the graph above, we can see that the MVP quarterback for 2021 had a lower amount of passing yards than majority of the other candidates.
 
-```{r}
-mvp_color <- ifelse(data_2022$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2022$mvp == 1, 19, 1)
-plot(1:nrow(data_2022), data_2022$pass_yds,  xlab = "Player Candidate", ylab = "Passing Yards", main = "Passing Yards for 2022", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2022$pass_yds[data_2022$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2022 had a higher amount of passing yards than the other candidates.
-
-```{r}
-mvp_color <- ifelse(data_2023$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2023$mvp == 1, 19, 1)
-plot(1:nrow(data_2023), data_2023$pass_yds,  xlab = "Player Candidate", ylab = "Passing Yards", main = "Passing Yards for 2023", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2023$pass_yds[data_2023$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2023 had a lower amount of passing yards than the other candidates, except one outlier.
-
-```{r}
-mvp_color <- ifelse(data_2024$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2024$mvp == 1, 19, 1)
-plot(1:nrow(data_2024), data_2024$pass_yds,  xlab = "Player Candidate", ylab = "Passing Yards", main = "Passing Yards for 2024", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2024$pass_yds[data_2024$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2024 had a lower amount of passing yards than majority of the other candidates.
-
-```{r}
-mvp_color <- ifelse(data_2025$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2025$mvp == 1, 19, 1)
-plot(1:nrow(data_2025), data_2025$pass_yds,  xlab = "Player Candidate", ylab = "Passing Yards", main = "Passing Yards for 2025", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2025$pass_yds[data_2025$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2025 had a higher amount of passing yards than all of the other candidates.
-
-
-##Passing Touchdowns by Season Graph
-The following graphs show the passing touchdowns of the quarterbacks who were candidates for MVP of that specific season.
-
-```{r}
-mvp_color <- ifelse(data_2021$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2021$mvp == 1, 19, 1)
-plot(1:nrow(data_2021), data_2021$pass_td, xlab = "Player Candidates", ylab = "Passing Touchdowns", main = "Passing Touchdowns for 2021", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2021$pass_td[data_2021$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2021 had passing touchdowns that were consistent with some of the other MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2022$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2022$mvp == 1, 19, 1)
-plot(1:nrow(data_2022), data_2022$pass_td, xlab = "Player Candidates", ylab = "Passing Touchdowns", main = "Passing Touchdowns for 2022", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2022$pass_td[data_2022$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2022 had a higher amount of passing touchdowns than all of the other candidates.
-
-```{r}
-mvp_color <- ifelse(data_2023$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2023$mvp == 1, 19, 1)
-plot(1:nrow(data_2023), data_2023$pass_td, xlab = "Player Candidates", ylab = "Passing Touchdowns", main = "Passing Touchdowns for 2023", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2023$pass_td[data_2023$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2023 had an amount of passing touchdowns that was on the lower end in comparison to the other candidates.
-
-```{r}
-mvp_color <- ifelse(data_2024$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2024$mvp == 1, 19, 1)
-plot(1:nrow(data_2024), data_2024$pass_td, xlab = "Player Candidates", ylab = "Passing Touchdowns", main = "Passing Touchdowns for 2024", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2024$pass_td[data_2024$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2024 had passing touchdowns that were around the median in relation to the other MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2025$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2025$mvp == 1, 19, 1)
-plot(1:nrow(data_2025), data_2025$pass_td, xlab = "Player Candidates", ylab = "Passing Touchdowns", main = "Passing Touchdowns for 2025", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2025$pass_td[data_2025$mvp == 1], col = "red", lwd = 2)
-```
-Based on the graph above, we can see that the MVP quarterback for 2025 had passing touchdowns that were higher than all of the other MVP candidates.
-
-##Passing Interceptions by Season Graph
-The following graphs show the passing interceptions of the quarterbacks who were candidates for MVP of that specific season.
-
-```{r}
-mvp_color <- ifelse(data_2021$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2021$mvp == 1, 19, 1)
-plot(1:nrow(data_2021), data_2021$pass_int, xlab = "Player Candidates", ylab = "Passing Interceptions", main = "Passing Interceptions for 2021", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2021$pass_int[data_2021$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2021 had passing interceptions that were lower than all of the other MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2022$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2022$mvp == 1, 19, 1)
-plot(1:nrow(data_2022), data_2022$pass_int, xlab = "Player Candidates", ylab = "Passing Interceptions", main = "Passing Interceptions for 2022", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2022$pass_int[data_2022$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2022 had passing interceptions that were higher than majority of the other MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2023$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2023$mvp == 1, 19, 1)
-plot(1:nrow(data_2023), data_2023$pass_int, xlab = "Player Candidates", ylab = "Passing Interceptions", main = "Passing Interceptions for 2023", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2023$pass_int[data_2023$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2023 had passing interceptions that were lower than majority of the other MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2024$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2024$mvp == 1, 19, 1)
-plot(1:nrow(data_2024), data_2024$pass_int, xlab = "Player Candidates", ylab = "Passing Interceptions", main = "Passing Interceptions for 2024", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2024$pass_int[data_2024$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2025 had passing interceptions that were lower than majority of the other MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2025$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2025$mvp == 1, 19, 1)
-plot(1:nrow(data_2025), data_2025$pass_int, xlab = "Player Candidates", ylab = "Passing Interceptions", main = "Passing Interceptions for 2025", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2025$pass_int[data_2025$mvp == 1], col = "red", lwd = 2)
-
-```
-##Rushing Yards by Season Graph
-The following graphs show the rushing yards of the quarterbacks who were candidates for MVP of that specific season.
-
-```{r}
-mvp_color <- ifelse(data_2021$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2021$mvp ==1, 19, 1)
-plot(1:nrow(data_2021), data_2021$rush_yds, xlab = "Player Candidates", ylab = "Rushing Yards", main = "Rushing Yards for 2021", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2021$rush_yds[data_2021$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2021 had rushing yards that were lower than majority of the other MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2022$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2022$mvp ==1, 19, 1)
-plot(1:nrow(data_2022), data_2022$rush_yds, xlab = "Player Candidates", ylab = "Rushing Yards", main = "Rushing Yards for 2022", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2022$rush_yds[data_2022$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2022 had rushing yards that were in the median of the other potential MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2023$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2023$mvp ==1, 19, 1)
-plot(1:nrow(data_2023), data_2023$rush_yds, xlab = "Player Candidates", ylab = "Rushing Yards", main = "Rushing Yards for 2023", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2023$rush_yds[data_2023$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2023 had rushing yards that were higher than all of the other potential MVP candidates.
-
-```{r}
-mvp_color <- ifelse(data_2024$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2024$mvp ==1, 19, 1)
-plot(1:nrow(data_2024), data_2024$rush_yds, xlab = "Player Candidates", ylab = "Rushing Yards", main = "Rushing Yards for 2024", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2024$rush_yds[data_2024$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2024 had rushing yards that were slightly above the median in comaprison to the other potential MVP candidates.
-```{r}
-mvp_color <- ifelse(data_2025$mvp == 1, "green", "blue")
-mvp_pch <- ifelse(data_2025$mvp ==1, 19, 1)
-plot(1:nrow(data_2025), data_2025$rush_yds, xlab = "Player Candidates", ylab = "Rushing Yards", main = "Rushing Yards for 2025", col = mvp_color, pch = mvp_pch, cex = 2)
-abline(h = data_2025$rush_yds[data_2025$mvp == 1], col = "red", lwd = 2)
-
-```
-Based on the graph above, we can see that the MVP quarterback for 2025 had rushing yards that were below all the other potential MVP candidates.
-
-## Numerical summary: MVPs vs. other QBs
-Mean of each statistic for the MVP and for the other candidates.
-```{r summary}
-qb |>
-  group_by(mvp) |>
-  summarise(n = n(),
-            across(c(pass_yds, pass_td, pass_int, rush_yds, win_pct, td_int_ratio),
-                   ~ round(mean(.x), 2))) |>
-  kable()
-```
-Based on the data above, we can see that the average among the 5 MVPs are better in every stat compared to the candidates.
-
-## Boxplots of key statistics
-MVPs marked as red points.
-```{r boxplots}
-# plot_stat_box(): boxplot of one statistic for MVP vs. other QBs.
-# Input: df - QB data; stat - column name (string); label - axis label
-# Output: a ggplot object
-plot_stat_box <- function(df, stat, label) {
-  ggplot(df, aes(x = mvp, y = .data[[stat]])) +
-    geom_boxplot(outlier.shape = NA) +
-    geom_jitter(data = filter(df, mvp == "MVP"), color = "red", width = 0.05, size = 2) +
-    labs(x = NULL, y = label, title = paste(label, "by MVP status"))
-}
-plot_stat_box(qb, "pass_td", "Passing touchdowns")
-plot_stat_box(qb, "pass_yds", "Passing yards")
-plot_stat_box(qb, "pass_int", "Interceptions")
-plot_stat_box(qb, "win_pct", "Team win percentage")
-```
-Based on the graph above, we can see that the average among MVPs are higher in passing touchdowns and team win percentage, and lower in interceptions compared to the other candidates. 
-
-## Touchdowns vs. team success
+## 3. Team success and ball security
 ```{r scatter}
-ggplot(qb, aes(x = win_pct, y = pass_td, color = mvp)) +
-  geom_point(alpha = 0.7) +
-  ggrepel::geom_text_repel(data = filter(qb, mvp == "MVP"),
-                           aes(label = paste(player_name, season)), show.legend = FALSE) +
-  labs(x = "Team win percentage", y = "Passing touchdowns", color = NULL,
-       title = "MVP QBs team wins and passing touchdowns")
+ggplot(qb, aes(win_pct, td_int_ratio, color = mvp)) +
+  geom_point(aes(size = mvp), alpha = 0.7) +
+  scale_color_manual(values = mvp_cols, name = NULL) +
+  scale_size_manual(values = c("Other QB" = 2, MVP = 3.5), guide = "none") +
+  labs(x = "Team win percentage", y = "Touchdown passes per interception",
+       title = "Team record and TD-to-INT ratio: MVP (orange) vs. other vote-getters")
 ```
-Based on the graph above, we can see that all the MVPs in the past 5 years had a win percentage above 0.7, but passing touchdowns vary among them.
 
-The table shows the MVP's rank on each statistic, and the plot shows the average rank
-(lower = the MVP tended to lead the field on that statistic).
-```{r ranks}
-rank_cols <- grep("_rank$", names(qb), value = TRUE)
+## 4. Model results
+**Odds ratios** (logistic regression). A value above 1 means a higher chance of being MVP
+per 1 SD increase; the bars are 95% confidence intervals.
+```{r odds}
+or2 |>
+  filter(term != "(Intercept)") |>
+  mutate(term = recode(term, win_pct_z = "Team win % (z)", td_int_ratio_z = "TD/INT ratio (z)")) |>
+  ggplot(aes(OR, term)) +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  geom_pointrange(aes(xmin = lo, xmax = hi), color = "#0072B2") +
+  scale_x_log10() +
+  labs(x = "Odds ratio per 1 SD (log scale)", y = NULL,
+       title = "Association with winning MVP")
+```
 
-qb |> filter(mvp == "MVP") |> select(season, player_name, all_of(rank_cols)) |> kable()
-
-qb |>
-  filter(mvp == "MVP") |>
-  summarise(across(all_of(rank_cols), mean)) |>
-  pivot_longer(everything(), names_to = "statistic", values_to = "avg_rank") |>
-  mutate(statistic = sub("_rank$", "", statistic)) |>
-  ggplot(aes(x = reorder(statistic, avg_rank), y = avg_rank)) +
+**Predicted chance of being MVP in the test seasons (2016-2025).** The model was trained on
+2001-2015. Each bar is one quarterback's predicted chance. The bars in a season do not add up to
+100%, because logistic regression treats each quarterback separately. The actual MVP is orange.
+```{r probs, fig.height = 8}
+test |>
+  mutate(label = paste(player_name, season)) |>
+  ggplot(aes(reorder(label, prob), prob, fill = mvp)) +
   geom_col() + coord_flip() +
-  labs(x = NULL, y = "Average within-season rank of the MVP (1 = best)",
-       title = "Which statistics do MVPs lead the league in?")
+  facet_wrap(~season, scales = "free_y", ncol = 2) +
+  scale_fill_manual(values = mvp_cols, name = NULL) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = NULL, y = "Predicted chance of winning MVP",
+       title = "Did the model find the MVP?")
 ```
-Based on the graph above, we can see that the touchdowns per interception ratio and win percentage are the two most important statistics when it comes to deciding who the MVP is. 
+
+**Ranking of the true MVP in the test seasons** (1 = model's top pick).
+```{r cv-plot}
+ggplot(cv_detail, aes(factor(season), rank_of_mvp, color = model, group = model)) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "grey50") +
+  geom_point(size = 3, position = position_dodge(width = 0.4)) +
+  scale_y_reverse(breaks = 1:10) +
+  labs(x = "Test season", y = "Rank given to the true MVP (1 = best)", color = NULL,
+       title = "Test seasons: rank the model gave the true MVP")
+knitr::kable(cv_tab, digits = 3)
+```
+
+## 5. Context: every quarterback MVP since 2001
+The winners file has the full stat line of each quarterback MVP from 2001 to 2025
+(running-back winners are excluded).
+```{r history}
+all_mvps |>
+  ggplot(aes(season, win_pct)) +
+  geom_hline(yintercept = 0.5, linetype = "dashed", color = "grey50") +
+  geom_point(size = 3, color = "#D55E00") +
+  ggrepel::geom_text_repel(aes(label = sub("^.* ", "", player_name)), size = 3,
+                           max.overlaps = Inf) +
+  scale_y_continuous(limits = c(0.5, 1), labels = scales::percent) +
+  labs(x = "Season", y = "Winning percentage (MVP's record)",
+       title = "No quarterback MVP since 2001 has had fewer than 10 wins",
+       subtitle = "Dashed line = .500")
+
+all_mvps |>
+  ggplot(aes(pass_td, pass_int, label = paste(sub("^.* ", "", player_name), season))) +
+  geom_point(color = "#0072B2", size = 2.5) +
+  ggrepel::geom_text_repel(size = 3, max.overlaps = Inf) +
+  labs(x = "Passing touchdowns", y = "Interceptions",
+       title = "Quarterback MVPs: touchdowns vs. interceptions, 2001-2025")
+
+all_mvps |>
+  filter(!is.na(vote_share)) |>
+  ggplot(aes(season, vote_share)) +
+  geom_point(size = 2, color = "#0072B2") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Season", y = "Share of AP votes won by the winner",
+       title = "How decisive was the vote?")
+```

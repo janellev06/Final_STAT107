@@ -14,7 +14,7 @@ source("01_funct_DataCleaning.R")
 The project uses two csv files from the folder: the quarterbacks who won the AP MVP
 (2001-2025, seasons won by a running back excluded) and the other quarterbacks who received MVP
 votes in those seasons.
-```{r load}
+```{r}
 all_mvps <- load_all_winners("MVP-winners_01-25.csv")
 qb_all   <- load_qb_data("MVP-winners_01-25.csv", "candidates_01-25.csv")
 dim(qb_all)
@@ -22,7 +22,7 @@ head(qb_all)
 ```
 
 ## Check for missing values and duplicates
-```{r quality}
+```{r}
 colSums(is.na(qb_all))
 sum(duplicated(qb_all[, c("season", "player_name")]))   # expect 0
 ```
@@ -31,7 +31,7 @@ sum(duplicated(qb_all[, c("season", "player_name")]))   # expect 0
 A model that compares an MVP to other quarterbacks needs at least one other quarterback in the
 season, and exactly one MVP. Seasons without a runner-up (and the 2003 co-winner season) cannot
 be used for modeling.
-```{r seasons}
+```{r}
 season_counts <- check_winners(qb_all)
 season_counts
 usable <- season_counts |> filter(n_other >= 1, n_mvp == 1)
@@ -45,7 +45,7 @@ Per-game versions of each statistic make QBs comparable even when games played d
 Within-season ranks show where each QB stands against his own competition.
 Within-season z-scores put every statistic on the same scale (standard deviations above or
 below that season's average candidate), which is what the models in 21_Modeling.Rmd use.
-```{r features}
+```{r}
 stats <- c("pass_yds_pg", "pass_td_pg", "pass_int_pg",
            "td_int_ratio", "rush_yds_pg", "win_pct")
 qb <- qb |>
@@ -55,6 +55,6 @@ qb <- qb |>
 glimpse(qb)
 ```
 
-```{r save}
+```{r}
 save(qb, qb_all, all_mvps, file = "12_DataSaving.RData")
 ```

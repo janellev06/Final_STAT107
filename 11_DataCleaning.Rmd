@@ -1,7 +1,9 @@
 ---
 title: "11_DataCleaning"
-output: html_document
-date: "2026-11-06"
+output:
+  pdf_document: default
+  html_document: default
+date: "2026-12-01"
 ---
 
 ```{r setup, message=FALSE}
@@ -9,45 +11,50 @@ source("00_requirements.R")
 source("01_funct_DataCleaning.R")
 ```
 
-The project uses two csv files from the folder: the top quarterbacks of each season
-(2021-2025, with team win percentage and an MVP indicator) and the list of MVP winners.
+The project uses two csv files from the folder: the quarterbacks who won the AP MVP
+(2001-2025, seasons won by a running back excluded) and the other quarterbacks who received MVP
+votes in those seasons.
 ```{r load}
-qb      <- load_qb_data("candidates_21-25.csv")
-winners <- load_winners_data("MVP-winners_21-25.csv")
-dim(qb)
-winners
-head(qb)
+all_mvps <- load_all_winners("MVP-winners_01-25.csv")
+qb_all   <- load_qb_data("MVP-winners_01-25.csv", "candidates_01-25.csv")
+dim(qb_all)
+head(qb_all)
 ```
 
 ## Check for missing values and duplicates
 ```{r quality}
-colSums(is.na(qb))
-sum(duplicated(qb[, c("season", "player_id")]))   # expect 0
+colSums(is.na(qb_all))
+sum(duplicated(qb_all[, c("season", "player_name")]))   # expect 0
 ```
 
-## Check that each season has exactly one MVP
-```{r winners}
-check_winners(qb)
-```
-
-## Check the MVP indicator against the winners file
-```{r winners-match}
-mvp_in_data <- qb |> filter(mvp == 1) |> select(season, player_name)
-anti_join(winners, mvp_in_data, by = c("season", "player_name"))
-anti_join(mvp_in_data, winners, by = c("season", "player_name"))
+## Check each season
+A model that compares an MVP to other quarterbacks needs at least one other quarterback in the
+season, and exactly one MVP. Seasons without a runner-up (and the 2003 co-winner season) cannot
+be used for modeling.
+```{r seasons}
+season_counts <- check_winners(qb_all)
+season_counts
+usable <- season_counts |> filter(n_other >= 1, n_mvp == 1)
+anti_join(season_counts, usable, by = "season")   # seasons dropped from the modeling data
+qb <- qb_all |> filter(season %in% usable$season)
+c(rows = nrow(qb), seasons = n_distinct(qb$season), mvps = sum(qb$mvp))
 ```
 
 ## Create new variables
 Per-game versions of each statistic make QBs comparable even when games played differ.
 Within-season ranks show where each QB stands against his own competition.
+Within-season z-scores put every statistic on the same scale (standard deviations above or
+below that season's average candidate), which is what the models in 21_Modeling.Rmd use.
 ```{r features}
+stats <- c("pass_yds_pg", "pass_td_pg", "pass_int_pg",
+           "td_int_ratio", "rush_yds_pg", "win_pct")
 qb <- qb |>
   add_qb_features() |>
-  add_season_ranks(stats = c("pass_yds_pg", "pass_td_pg", "pass_int_pg",
-                             "td_int_ratio", "rush_yds_pg", "win_pct"))
+  add_season_ranks(stats = stats) |>
+  add_season_z(stats = stats)
 glimpse(qb)
 ```
 
 ```{r save}
-save(qb, winners, file = "12_DataSaving.RData")
+save(qb, qb_all, all_mvps, file = "12_DataSaving.RData")
 ```

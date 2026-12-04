@@ -36,7 +36,7 @@ We fit three models:
 - `g1`: win percentage only
 - `g2`: win percentage and the touchdown-to-interception ratio
 - `g3`: passing yards, passing touchdowns, interceptions and rushing yards per game
-```{r logit}
+```{r}
 g1 <- glm(mvp_flag ~ win_pct_z, data = qb, family = binomial)
 g2 <- glm(mvp_flag ~ win_pct_z + td_int_ratio_z, data = qb, family = binomial)
 g3 <- glm(mvp_flag ~ pass_yds_pg_z + pass_td_pg_z + pass_int_pg_z + rush_yds_pg_z,
@@ -66,7 +66,7 @@ In the results table:
 - `mean_rank` is the average position given to the real MVP. Lower is better, and 1 is perfect.
 
 There are only `r n_distinct(qb$season[qb$season >= 2016])` test seasons, so each season counts for a lot. Treat the numbers as rough.
-```{r cv}
+```{r}
 train <- qb |> filter(season <= 2015)
 test  <- qb |> filter(season >= 2016)
 
@@ -106,7 +106,7 @@ knitr::kable(tidyr::pivot_wider(cv_detail[, c("model", "season", "rank_of_mvp")]
 
 ## Part 3: Save the results
 This step saves each test-season quarterback's predicted chance of being MVP (from model `t2`) for the plots and the report. Nothing new is tested here.
-```{r save}
+```{r}
 test$prob <- predict(t2, newdata = test, type = "response")
 save(qb, all_mvps, or1, or2, or3, cv_tab, cv_detail, test, file = "22_ModelResults.RData")
 ```

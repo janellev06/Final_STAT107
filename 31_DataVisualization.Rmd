@@ -17,7 +17,7 @@ mvp_cols <- c("Other QB" = "grey60", "MVP" = "#D55E00")
 ## 1. Every statistic, every season: where does the MVP sit?
 Each panel is one statistic. Dots are the quarterbacks who received MVP votes in a season; the
 MVP is in orange. (Only seasons with at least one other vote-getter are included.)
-```{r by-season, fig.height = 8}
+```{r}
 stat_labels <- c(pass_yds = "Passing yards", pass_td = "Passing TDs",
                  pass_int = "Interceptions (lower is better)", rush_yds = "Rushing yards",
                  win_pct = "Team win percentage", td_int_ratio = "TD-to-INT ratio")
@@ -41,7 +41,7 @@ ggplot(qb_long, aes(factor(season), value)) +
 Each statistic is converted to a within-season z-score, so 0 is the season's average candidate
 and +1 is one standard deviation better. For interceptions, the sign is flipped so that
 higher is always better.
-```{r zscores}
+```{r}
 z_labels <- c(win_pct_z = "Team win %", td_int_ratio_z = "TD/INT ratio",
               pass_td_pg_z = "Pass TD / game", pass_yds_pg_z = "Pass yds / game",
               rush_yds_pg_z = "Rush yds / game", pass_int_pg_z = "Interceptions / game (flipped)")
@@ -65,7 +65,7 @@ ggplot(z_mean, aes(z, stat, color = mvp)) +
 ```
 
 ## 3. Team success and ball security
-```{r scatter}
+```{r}
 ggplot(qb, aes(win_pct, td_int_ratio, color = mvp)) +
   geom_point(aes(size = mvp), alpha = 0.7) +
   scale_color_manual(values = mvp_cols, name = NULL) +
@@ -77,7 +77,7 @@ ggplot(qb, aes(win_pct, td_int_ratio, color = mvp)) +
 ## 4. Model results
 **Odds ratios** (logistic regression). A value above 1 means a higher chance of being MVP
 per 1 SD increase; the bars are 95% confidence intervals.
-```{r odds}
+```{r}
 or2 |>
   filter(term != "(Intercept)") |>
   mutate(term = recode(term, win_pct_z = "Team win % (z)", td_int_ratio_z = "TD/INT ratio (z)")) |>
@@ -92,7 +92,7 @@ or2 |>
 **Predicted chance of being MVP in the test seasons (2016-2025).** The model was trained on
 2001-2015. Each bar is one quarterback's predicted chance. The bars in a season do not add up to
 100%, because logistic regression treats each quarterback separately. The actual MVP is orange.
-```{r probs, fig.height = 8}
+```{r}
 test |>
   mutate(label = paste(player_name, season)) |>
   ggplot(aes(reorder(label, prob), prob, fill = mvp)) +
@@ -105,7 +105,7 @@ test |>
 ```
 
 **Ranking of the true MVP in the test seasons** (1 = model's top pick).
-```{r cv-plot}
+```{r}
 ggplot(cv_detail, aes(factor(season), rank_of_mvp, color = model, group = model)) +
   geom_hline(yintercept = 1, linetype = "dashed", color = "grey50") +
   geom_point(size = 3, position = position_dodge(width = 0.4)) +
@@ -118,7 +118,7 @@ knitr::kable(cv_tab, digits = 3)
 ## 5. Context: every quarterback MVP since 2001
 The winners file has the full stat line of each quarterback MVP from 2001 to 2025
 (running-back winners are excluded).
-```{r history}
+```{r}
 all_mvps |>
   ggplot(aes(season, win_pct)) +
   geom_hline(yintercept = 0.5, linetype = "dashed", color = "grey50") +

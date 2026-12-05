@@ -1,14 +1,14 @@
 ---
-title: "MVP Data Visualization"
+title: "MVP Data Visulaization"
 author: "Janelle Valadez, German Gonzalez, and Marcus Poon"
 output:
   pdf_document: default
   html_document: default
 ---
-
-```{r setup, message=FALSE, warning=FALSE}
+```{r setup, message=FALSE}
 source("00_requirements.R")
-load("22_ModelResults.RData")
+load("12_DataSaving.RData")
+nfl_data <- read.csv("candidates_21-25.csv")
 knitr::opts_chunk$set(fig.width = 7.5, fig.height = 5, warning = FALSE, message = FALSE)
 theme_set(theme_minimal(base_size = 12))
 mvp_cols <- c("Other QB" = "grey60", "MVP" = "#D55E00")
@@ -145,3 +145,111 @@ all_mvps |>
   labs(x = "Season", y = "Share of AP votes won by the winner",
        title = "How decisive was the vote?")
 ```
+
+## 6. Statistics By Season
+
+Each plot in the graph represents one of the MVP candidates. The MVP winner of the season is represented by a red dot while the other candidates are represented by a blue dot.
+```{r}
+season_stats <- function(df, stat, label) {
+  plot(df$season, df[[stat]], xlab = "Season", ylab = label, main = label, col = "blue", pch = 1, cex = 0.75)
+  mvp_df <- subset(df, mvp == "MVP")
+  points(mvp_df$season, mvp_df[[stat]], col = "red", pch = 19, cex = .75)
+  
+}
+season_stats(qb, "pass_yds", "Passing Yards")
+season_stats(qb, "pass_td", "Passing Touchdowns")
+season_stats(qb, "pass_int", "Passing Interceptions")
+season_stats(qb, "rush_yds", "Rushing Yards")
+season_stats(qb, "win_pct", "Win Percentage")
+season_stats(qb, "td_int_ratio", "Touchdown Interception Ratio")
+
+```
+These graphs show us that the MVP is not always at the top of the statistics. We can see that they generally are at the top or near the top for win percentage and for their touchdown interception ratio. 
+
+## 7. Other Candidates Mean
+This table finds the mean of each specific statistic for candidates that did not win MVP.
+
+```{r}
+ranking <- function(df, stat, higher = TRUE) {
+  seasons <- sort(unique(df$season))
+  ranks <- rep(NA, length(seasons))
+  for (i in 1:length(seasons)) {
+    d <- df[df$season == seasons[i], ]
+    mvp_value <- d[[stat]][d$mvp == "MVP"]
+    if (higher) {
+      ranks[i] <- sum(d[[stat]] > mvp_value) + 1
+    } else {
+      ranks[i] <- sum(d[[stat]] < mvp_value) + 1
+    }
+  }
+  return(ranks)
+}
+
+seasons <- sort(unique(qb$season))
+ranktable <- data.frame(season = seasons, candidates = sapply(seasons, function(s) sum(qb$season == s)), "Passing_Yards" = ranking(qb, "pass_yds"), "Passing_Touchdowns" = ranking(qb, "pass_td"), "Passing_Interceptions" = ranking(qb, "pass_int", higher = FALSE), "Rushing_Yards" = ranking(qb, "rush_yds"), "Win_Percentage" = ranking(qb, "win_pct"), "Touchdown_Interception_Ratio" = ranking(qb, "td_int_ratio")
+)
+head(ranktable)
+```
+This table allows us to see the median for each statistic. Something to keep in mind, is that the Touchdown Interception Ratio is better the lower it is.
+## 8. Boxplots of key statistics
+MVPs marked as red points.
+```{r boxplots}
+# plot_stat_box(): boxplot of one statistic for MVP vs. other QBs.
+# Input: df - QB data; stat - column name (string); label - axis label
+# Output: a ggplot object
+plot_stat_box <- function(df, stat, label) {
+  ggplot(df, aes(x = mvp, y = .data[[stat]])) +
+    geom_boxplot(outlier.shape = NA) +
+    geom_jitter(data = filter(df, mvp == "MVP"), color = "red", width = 0.05, size = 2) +
+    labs(x = NULL, y = label, title = paste(label, "by MVP status"))
+}
+plot_stat_box(qb, "pass_td", "Passing touchdowns")
+plot_stat_box(qb, "pass_yds", "Passing yards")
+plot_stat_box(qb, "pass_int", "Interceptions")
+plot_stat_box(qb, "win_pct", "Team win percentage")
+```
+Based on the graph above, we can see that the average among MVPs are higher in passing touchdowns and team win percentage, and lower in interceptions compared to the other candidates. 
+
+## 9. Touchdowns vs. team success
+```{r scatter}
+ggplot(qb, aes(x = win_pct, y = pass_td, color = mvp)) +
+  geom_point(alpha = 0.7) +
+  ggrepel::geom_text_repel(data = filter(qb, mvp == "MVP"),
+                           aes(label = paste(player_name, season)), show.legend = FALSE) +
+  labs(x = "Team win percentage", y = "Passing touchdowns", color = NULL,
+       title = "MVP QBs team wins and passing touchdowns")
+```
+Based on the graph above, we can see that all the MVPs in the past 5 years had a win percentage above 0.7, but passing touchdowns vary among them.
+
+The table shows the MVP's rank on each statistic, and the plot shows the average rank
+(lower = the MVP tended to lead the field on that statistic).
+
+## 10. Which statistics do MVPs lead the league in?
+```{r ranks}
+rank_cols <- grep("_rank$", names(qb), value = TRUE)
+
+qb |> filter(mvp == "MVP") |> select(season, player_name, all_of(rank_cols)) |> kable()
+
+qb |>
+  filter(mvp == "MVP") |>
+  summarise(across(all_of(rank_cols), mean)) |>
+  pivot_longer(everything(), names_to = "statistic", values_to = "avg_rank") |>
+  mutate(statistic = sub("_rank$", "", statistic)) |>
+  ggplot(aes(x = reorder(statistic, avg_rank), y = avg_rank)) +
+  geom_col() + coord_flip() +
+  labs(x = NULL, y = "Average within-season rank of the MVP (1 = best)",
+       title = "Which statistics do MVPs lead the league in?")
+```
+Based on the graph above, we can see that the touchdowns per interception ratio and win percentage are the two most important statistics when it comes to deciding who the MVP is. 
+
+## 11. Which statistics do MVPs rank the highest?
+This graph shows the average rank of the MVP within the season. A rank of 1 represents them ranking the highest. The lower the number for the ranking, the higher their lead for that specific statistic
+```{r}
+stat_cols <- c("Passing_Yards", "Passing_Touchdowns", "Passing_Interceptions", "Rushing_Yards", "Win_Percentage", "Touchdown_Interception_Ratio")
+avg_rank <- data.frame(stats = stat_cols, avg_rank = sapply(stat_cols, function(s) mean(ranktable[[s]])))
+avg_rank <- avg_rank[order(avg_rank$avg_rank), ]
+avg_rank$stats <- factor(avg_rank$stats, levels = avg_rank$stats[order(-avg_rank$avg_rank)])
+ggplot(data = avg_rank, aes(x = avg_rank, y = stats)) + geom_point(size = 3) + theme_minimal() + labs(title = "Which statistics do MVPs rank the highest?", x = "Average (within their season) rank of MVP", y ="")
+```
+
+This graph shows that a lower touchdown interception ratio and a higher win percentage are aways associated with the MVP. On the other hand, the MVP does not always have the leading rushing or passing yards.

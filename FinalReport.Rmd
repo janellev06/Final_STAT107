@@ -11,8 +11,7 @@ Understanding Why an NFL MVP is picked
 
 Abstract
 ________
-Within our project we analyze the five most recent NFL MVP's in order to find what kind of correlation QB statistics has on winning the NFL MVP. Currently we've seen a commonality that no matter what the MVP is leading their team to winning record, i.e above ".500". Another factor noted within our data is that the TD-INT ratio is also a factor, this being how many times a Quarterback has a touchdown pass per interception.Another being that the QB who won the award was usually at least top 10 when it came to most statistics like pass yards, Pass touchdowns, and other offensive metrics.
-
+Within our project we analyze the five most recent NFL MVP's in order to find what kind of correlation QB statistics has on winning the NFL MVP. Currently we've seen a commonality that no matter what all of the statistics show, the MVP is leading their team to winning record, i.e above ".500". This means that the quarterbacks overall performance leads to their team winning more than 50% of their games regardless of if they do or do not lead other statistics. Another factor noted within our data is that the Touchdown Interception Ratio (td_int_ratio) is also a factor, this being how many times a Quarterback has a touchdown pass per interception.Another being that the QB who won the award was usually at least top 10 when it came to most statistics like pass yards, Pass touchdowns, and other offensive metrics.
 
 
 

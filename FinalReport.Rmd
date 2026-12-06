@@ -1,5 +1,5 @@
 ---
-title: "FinalReport"
+title: "Final Report"
 output:
   pdf_document: default
   html_document: default

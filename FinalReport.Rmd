@@ -1,0 +1,169 @@
+---
+title: "Final Report"
+output:
+  pdf_document: default
+  html_document: default
+date: "`r Sys.Date()`"
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.width = 7, fig.height = 4.5)
+source("00_requirements.R")
+load("22_ModelResults.RData")
+theme_set(theme_minimal(base_size = 11))
+mvp_cols <- c("Other QB" = "grey60", "MVP" = "#D55E00")
+n_obs   <- nrow(qb)
+n_mvp   <- sum(qb$mvp_flag)
+n_seasons <- dplyr::n_distinct(qb$season)
+n_random  <- round(mean(1 / table(qb$season)), 2)
+min_mvp_win <- min(qb$win_pct[qb$mvp == "MVP"])
+get_cv <- function(m, col) cv_tab[[col]][cv_tab$model == m]
+top1_win  <- get_cv("win pct only", "top1");        rank_win  <- get_cv("win pct only", "mean_rank")
+top1_td   <- get_cv("win pct + TD/INT", "top1");    rank_td   <- get_cv("win pct + TD/INT", "mean_rank")
+top1_vol  <- get_cv("volume stats (yds, TD, INT, rush)", "top1")
+rank_vol  <- get_cv("volume stats (yds, TD, INT, rush)", "mean_rank")
+top1_rand <- get_cv("random guess", "top1");        rank_rand <- get_cv("random guess", "mean_rank")
+or_win <- or2[or2$term == "win_pct_z", ]
+or_td  <- or2[or2$term == "td_int_ratio_z", ]
+or_tdpg <- or3[or3$term == "pass_td_pg_z", ]
+or_yds  <- or3[or3$term == "pass_yds_pg_z", ]
+pct <- function(x) paste0(round(100 * x), "%")
+```
+
+\begin{center}
+Understanding Why an NFL MVP is picked
+\end{center}
+
+Abstract:
+
+Within our project we analyze the NFL MVP's from 2001 to 2025 (quarterbacks only) in order to find what kind of correlation QB statistics have with winning the NFL MVP, and whether those statistics can predict who wins. Currently we've seen a commonality that no matter what all of the statistics show, the MVP is leading their team to a winning record, i.e above ".500" (every MVP's team won at least `r round(min_mvp_win, 3)` of its games). This means that the quarterbacks overall performance leads to their team winning more than 50% of their games regardless of if they do or do not lead other statistics. Another factor noted within our data is that the Touchdown Interception Ratio (td_int_ratio) is also a factor, this being how many times a Quarterback has a touchdown pass per interception. Another being that the QB who won the award usually had big passing numbers, like pass yards and pass touchdowns, but was not always the leader in any one statistic. We used logistic regression to test this. In the seasons the model had not seen (2016 to 2025), the statistics usually put the real MVP in the top three, but picked him first only `r pct(top1_win)` to `r pct(top1_vol)` of the time (a random guess would be right about `r pct(top1_rand)`), so the statistics explain part of the vote, but not all of it.
+
+
+
+Introduction:
+
+The central question we have is, what decides who wins the MVP at the end of the regular season. From sports fans who may just be casuals and don't have the time to watch every game to die hard fans who study film, we believe this analysis can help them decide if their QB has a chance at winning the MVP, and maybe anybody else interested in the MVP race. Of course just looking at a couple years of data doesn't do much until we've turned it into useful graphs and a model, our primary objective was to classify what stood out about those individuals who had won MVP and what put them above others, what statistics leveraged them to be considered to valuable, and to test the question: **can we predict whether a quarterback will win the MVP using only his statistics?** In other words, we test the idea that the statistics tell us nothing about who wins against the idea that at least one statistic is linked to winning.
+
+
+
+
+Summary:
+
+*Having big passing numbers (pass yards and pass touchdowns), but not necessarily the best in every statistic
+
+*Having a high TD-INT ratio i.e don't turn the ball-over
+
+*QB must be on a team with a winning record, i.e >.650
+
+*The statistics put the real MVP near the top in new seasons, but rarely pick him first, and no model clearly beat "pick the QB whose team won the most games"
+
+
+
+Data:
+
+The available data to us is from MVP races from 2001 to 2025, we specifically gathered our data from pro-football-reference.com which has a wide and detailed history of NFL statistics. One file has the QB who won the MVP each season and the other has the other QB's who finished 2nd or lower in the MVP vote. We left out the seasons won by a running back (2005, 2006 and 2012), and also 2003, 2010 and 2019, because in those seasons no other QB received votes, so there is nobody to compare the MVP with. We came to a total of `r n_obs` observations (one QB in one season) from `r n_seasons` seasons, with them spanning 6 significant variables (pass yards, pass touchdowns, interceptions, rush yards, win percentage and TD-INT ratio) to help determine our answer. We made the statistics per game, and to compare QB's fairly we also turned each one into a z-score, which shows how far above or below average a QB is compared to the other QB's in the same season (0 is average, +1 is well above, -1 is well below). The data cleaning process was not difficult and made easy by the website because they have an option to export these statistics and allow you to remove rows, columns, other information that isn't necessary for what your analysis may require. We checked for missing values and duplicates and found none.
+
+Because we only compare the MVP with other QB's who got votes (not with all QB's), our question is really what separates the MVP from the other top QB's, which is harder than comparing with an average QB.
+
+```{r by-season, fig.height = 6.5}
+stat_labels <- c(pass_yds = "Passing yards", pass_td = "Passing TDs", pass_int = "Interceptions",
+                 rush_yds = "Rushing yards", win_pct = "Team win percentage",
+                 td_int_ratio = "TD-to-INT ratio")
+qb_long <- qb |>
+  select(season, player_name, mvp, all_of(names(stat_labels))) |>
+  pivot_longer(all_of(names(stat_labels)), names_to = "stat", values_to = "value") |>
+  mutate(stat = factor(stat, levels = names(stat_labels), labels = stat_labels))
+ggplot(qb_long, aes(factor(season), value)) +
+  geom_point(data = filter(qb_long, mvp == "Other QB"), color = "grey50", size = 1.6, alpha = 0.7) +
+  geom_point(data = filter(qb_long, mvp == "MVP"), color = mvp_cols["MVP"], size = 2.8) +
+  facet_wrap(~stat, scales = "free_y", ncol = 2) +
+  labs(x = "Season", y = NULL, title = "MVP (orange) vs. the other QBs who received votes") +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, size = 7))
+```
+
+**What we learned from the graphs above:** each dot is a QB who got MVP votes and the orange dot is the MVP. The graphs above are to merely illustrate that the MVP does not need to have 1st in all statistics, but instead when we take a look at the graphs below, we can see commonalities among the MVP's. Passing yards and touchdowns separate the MVP's best (MVP's average about 4,530 yards and 39 touchdowns, while the other vote-getters average about 4,090 yards and 30 touchdowns). Interceptions do not separate them (about 9.4 for MVP's and 9.7 for the others, Kurt Warner won in 2001 with 22), and rushing yards do not help either (MVP's average about 200, the others about 290, most winners are pocket passers).
+
+```{r scatter}
+ggplot(qb, aes(win_pct, td_int_ratio, color = mvp)) +
+  geom_point(aes(size = mvp), alpha = 0.7) +
+  scale_color_manual(values = mvp_cols, name = NULL) +
+  scale_size_manual(values = c("Other QB" = 2, MVP = 3.5), guide = "none") +
+  labs(x = "Team win percentage", y = "Touchdown passes per interception")
+```
+
+We can see unanimously among the Qb's they lead their teams to be at least a `r round(min_mvp_win, 3)` record in the regular season showing MVP's are always on teams who win a majority of their games. But many of the other QB's (gray dots) were on winning teams too, so a winning record seems to be needed but is not enough. Most MVP's are in the upper right (high win percentage and high TD-INT ratio), like Aaron Rodgers (2011, 2020, 2021) and Tom Brady (2007), but some MVP's, like Kurt Warner (2001), Peyton Manning (2008, 2009) and Rich Gannon (2002), have low TD-INT ratios and sit among the gray dots. The two statistics point toward the MVP but do not separate him clearly, which is why we tested them in a model.
+
+
+
+Analysis:
+
+Another key comparison made here was the difference in which statistics the MVP are most exclusive, specifically when looking at the the win percentage and TD-int ratio are the most clearly linked to winning. The reason behind this is because win percentage is demonstrating that the Qb themselves can lead their team to a winning record which is important when come time for the play offs and their seeding. The other statistic being the ratio is important to show case how impact they are to not just being an offensive necessity but also no being a liability in turning the ball over. To get a more definitive answer on what statistics are most impactful, we used logistic regression, a model that uses statistics to estimate the chance that a QB wins the MVP.
+
+**Which statistics are linked to winning?** The tables show odds ratios: above 1 means a higher statistic (one standard deviation above that season's average) goes with a higher chance of winning the MVP, below 1 means a lower chance, and near 1 means little difference. If the 95% range (lo to hi) includes 1, we cannot be sure the statistic matters.
+
+```{r or}
+knitr::kable(or2, digits = 3,
+             caption = "Logistic regression: odds ratios per 1 SD (95% CI and p-value)")
+knitr::kable(or3, digits = 3,
+             caption = "Logistic regression with per-game stats: odds ratios per 1 SD")
+```
+
+Win percentage multiplies the odds of winning by about `r round(or_win$OR, 2)` (range `r round(or_win$lo, 2)` to `r round(or_win$hi, 2)`, p = `r round(or_win$p, 3)`), which is borderline, and the TD-INT ratio multiplies them by about `r round(or_td$OR, 2)` (range `r round(or_td$lo, 2)` to `r round(or_td$hi, 2)`, p = `r round(or_td$p, 3)`), which is statistically significant. Of the per game statistics, touchdown passes matter (odds ratio `r round(or_tdpg$OR, 2)`, p = `r round(or_tdpg$p, 3)`) but passing yards do not show a clear link (odds ratio `r round(or_yds$OR, 2)`, p = `r round(or_yds$p, 2)`), so touchdowns matter more than yards. The ranges are wide because there are only `r n_mvp` winners, and win percentage and TD-INT ratio are linked to each other, so we cannot tell exactly how much each one matters on its own.
+
+**Can the statistics predict the MVP in new seasons?** A model can look good on the data it learned from, so we trained it on the seasons from 2001 to 2015 and tested it on the seasons from 2016 to 2025. In each test season the model ranks the QB's by their predicted chance of being MVP, and the tables show where it ranked the real MVP (1 means its top pick was the MVP). We compared it with a random guess and with "pick the QB whose team won the most games".
+
+```{r cv}
+knitr::kable(cv_tab, digits = 3,
+             caption = "Performance on the test seasons (2016-2025): how did each model rank the true MVP?")
+```
+
+```{r cv-detail}
+cv_wide <- tidyr::pivot_wider(cv_detail[, c("model", "season", "rank_of_mvp")],
+                              names_from = model, values_from = rank_of_mvp)
+knitr::kable(cv_wide, caption = "Rank each model gave the true MVP in each test season (1 = picked the right player)")
+```
+
+The win percentage models (with and without the TD-INT ratio) gave the same rankings as simply picking the team with the best record, so they add nothing beyond the standings. They picked the real MVP first in `r pct(top1_win)` of the test seasons, about the same as a random guess (`r pct(top1_rand)`), but they put him in their top three in `r pct(get_cv("win pct only", "top3"))` of seasons (random: `r pct(get_cv("random guess", "top3"))`), so they usually get the MVP close but rarely exactly right. The volume stats model had the highest hit rate (`r pct(top1_vol)`) but the same average rank as the others, and it missed badly in 2023 (5th) and 2024 (6th). The hardest seasons for the win percentage models were 2016 and 2024 (MVP ranked 4th) and 2025 (3rd), when another QB's team had a better record. There are only `r n_distinct(test$season)` test seasons, so one season changes a hit rate by about 11 points and we cannot say one model is clearly better than another.
+
+```{r probs, fig.height = 6.5}
+test |>
+  mutate(label = paste(player_name, season)) |>
+  ggplot(aes(reorder(label, prob), prob, fill = mvp)) +
+  geom_col() + coord_flip() +
+  facet_wrap(~season, scales = "free_y", ncol = 2) +
+  scale_fill_manual(values = mvp_cols, name = NULL) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = NULL, y = "Predicted chance of winning MVP")
+```
+
+Each bar is one QB's predicted chance of being MVP in a test season (from the win percentage and TD-INT model), and the orange bar is the real MVP. The model's highest bar was the real MVP in only 2 of the 9 seasons (2021 and 2023). In 2016 it was almost sure about Tom Brady and gave Matt Ryan very little, and in 2018 it chose Drew Brees and gave Patrick Mahomes almost no chance. The bars do not add up to 100% because logistic regression looks at each QB separately. The statistics narrow down the field, but they do not decide the winner.
+
+**Limitations.** There are only `r n_mvp` winners and `r n_distinct(test$season)` test seasons, so the results are rough. We only compare the MVP with other QB's who got votes, and in some seasons there are only one or two, so a random guess is right fairly often. Our model also treats each QB separately, even though exactly one wins each season. Win percentage can be a bit noisy (a QB's record in his own starts can differ from his team's record), and running backs won the MVP in 2005, 2006 and 2012, which our models say nothing about. Also, the award is voted on by writers, so the story of the season, media attention and popularity may matter in ways statistics do not capture. We did not test those, but a next step would be to measure things like google search interest, endorsement deals, primetime games and market size and see if they improve the predictions.
+
+
+
+Conclusion:
+
+Can a QB's statistics predict the NFL MVP? Partly. MVP's usually combine big passing numbers (touchdowns more than yards) with a team that wins, and a high TD-INT ratio. In seasons the model had not seen, the statistics usually put the real MVP in the top three but picked him first only some of the time, and no model clearly beat the simple rule of choosing the QB whose team won the most games. We expect to see similar results if we were to expand our range on years for the MVP, and our comparison methods could be improved by using a model that knows there is exactly one winner each season, or by doing an expansion on the variables to see what other QB statistics may be significant.
+
+
+Link to Github: https://github.com/janellev06/Final_STAT107/tree/main
+
+
+Credit:
+
+All:
+Helped draft topic, find data, and identify necessary information for project
+
+Marcus Poon:
+README.md file
+00_requirements.R file
+01_funct_DataCleaning.R file
+11_DataCleaning.Rmd file
+21_Modeling.Rmd file
+
+Janelle Valadez
+31_DataVisualization.Rmd <-sections 1-5 Marcus, final heatmap and bar chart by German, rest done by Janelle
+
+German Gonzalez:
+FinalReport.Rmd <- Majority German, Marcus and Janelle also made contributions

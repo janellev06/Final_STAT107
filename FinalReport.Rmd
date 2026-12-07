@@ -163,7 +163,7 @@ README.md file
 21_Modeling.Rmd file
 
 Janelle Valadez
-31_DataVisualization.Rmd <-first 30 graphs done by Janelle, 3th-6th last and numerical comparison done by Marcus, Final heatmap and bar chart by German
+31_DataVisualization.Rmd <-sections 1-5 Marcus, final heatmap and bar chart by German, rest done by Janelle
 
 German Gonzalez:
-FinalReport.Rmd
+FinalReport.Rmd <- Majority German, Marcus and Janelle also made contributions

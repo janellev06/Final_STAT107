@@ -147,7 +147,7 @@ Conclusion:
 Can a QB's statistics predict the NFL MVP? Partly. MVP's usually combine big passing numbers (touchdowns more than yards) with a team that wins, and a high TD-INT ratio. In seasons the model had not seen, the statistics usually put the real MVP in the top three but picked him first only some of the time, and no model clearly beat the simple rule of choosing the QB whose team won the most games. We expect to see similar results if we were to expand our range on years for the MVP, and our comparison methods could be improved by using a model that knows there is exactly one winner each season, or by doing an expansion on the variables to see what other QB statistics may be significant.
 
 
-
+Link to Github: https://github.com/janellev06/Final_STAT107/tree/main
 
 
 Credit:
